@@ -24,10 +24,10 @@ DESIGN NOTES:
     ambiguity when merged with weather and price features.
 
 INPUT:
-  phase0_output/district_apy_panel.csv
+  phase0/output/district_apy_panel.csv
 
 OUTPUT:
-  phase0_output/district_apy_features.csv
+  phase0/output/district_apy_features.csv
     One row per district.
     Approx. 20 engineered features.
 
@@ -399,8 +399,8 @@ Feature groups:
                   apy_years_all_complete
 
 NEXT STEP:
-  Merge with phase0_output/district_weather_features.csv
-  and     phase0_output/district_price_features.csv
+  Merge with phase0/output/district_weather_features.csv
+  and     phase0/output/district_price_features.csv
   on the 'district' column to produce final_clustering_dataset.csv.
 {sep}
 """)

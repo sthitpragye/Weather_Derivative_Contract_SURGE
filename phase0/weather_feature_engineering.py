@@ -6,7 +6,7 @@ PHASE 0 — Weather Feature Engineering for UP Weather Derivative Project
 Reads the four preprocessed district-level weather files and produces
 a single district-level feature matrix for clustering.
 
-Inputs  (from phase0_output/)
+Inputs  (from phase0/output/)
 ------------------------------
   district_daily_weather.csv
   district_monthly_weather.csv
@@ -15,8 +15,8 @@ Inputs  (from phase0_output/)
 
 Output
 ------
-  phase0_output/district_weather_features.csv   (~75 rows × ~100 cols)
-  phase0_output/weather_feature_metadata.json
+  phase0/output/district_weather_features.csv   (~75 rows × ~100 cols)
+  phase0/output/weather_feature_metadata.json
 
 Phases
 ------
@@ -48,7 +48,7 @@ warnings.filterwarnings("ignore")
 # ═══════════════════════════════════════════════════════════════════════════
 
 BASE_DIR   = "/Users/sthitpragye/Desktop/Finance/SURGE"
-INPUT_DIR  = os.path.join(BASE_DIR, "phase0_output")
+INPUT_DIR  = os.path.join(BASE_DIR, "phase0", "output")
 OUTPUT_DIR = INPUT_DIR                       # same folder, per plan
 
 HDD_BASES  = [10, 15, 18]                   # must match preprocessing

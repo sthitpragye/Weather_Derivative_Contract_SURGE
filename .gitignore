@@ -25,6 +25,15 @@ Min_temp_data/
 phase0_output/
 phase2_output/
 
+phase0/output/
+phase1/output/auto/
+phase1/output/k3/
+phase1/output/k5/
+phase2/output/
+phase3/output/
+phase4/output
+phase5/output/
+
 # Empty folder
 rain/
 
@@ -46,6 +55,16 @@ gadm41_IND_shp/
 wheat_prices.csv
 EOF
 
+ambedkar_neighbour_comparison.csv
+ambedkar_vs_neighbours_yearwise.csv
+gautam_buddha_nagar_neighbour_comparison.csv
+gautam_buddha_nagar_vs_neighbours_yearwise.csv
+overall_cluster_yield_summary_GBN.csv
+overall_cluster_yield_summary.csv
+yearwise_cluster_yield_comparison_GBN.csv
+yearwise_cluster_yield_comparison.csv
+
+
 # Specific files to ignore
 Abstract for Weather Derivatives for Agricultural Risk Management.docx
 Abstract for Weather Derivatives for Agricultural Risk Management.pdf
@@ -66,6 +85,7 @@ audit_output
 data_analysis.ipynb
 rainfall_data.ipynb
 weather_derivatives.ipynb
+get_price_data.ipynb
 district_market_map_wheat_only.json
 district_market_map.json
 File_structure.txt
@@ -77,10 +97,21 @@ phase1_prep_features.py
 phase2_step1.py
 
 
-# Ignore everything in output
-phase0/output/*
 
 # Keep these files
 !phase0/output/district_apy_features.csv
 !phase0/output/district_price_features.csv
 !phase0/output/district_weather_features.csv
+
+phase2/archive/*
+!phase2/archive/phase2_step1_yield_preprocessing.py
+
+phase0/mask_imputation_confounded_features.py
+phase1/district_analysis.plotting.ipynb
+
+
+phase4/phase4_pricing_plan.txt
+phase4/diagnose_zone3_strike.py
+phase3/phase3_strike_calibration_diagnostic.py
+phase3/check_price_district_gap.py
+phase1/district_analysis.plotting.ipynb

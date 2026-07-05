@@ -1,0 +1,143 @@
+PHASE 2B — LINEAR / PANEL REGRESSION (BASELINE)
+
+OBJECTIVE
+
+Establish the interpretable statistical baseline for the yield-weather
+relationship: pooled OLS, zone fixed effects, district fixed effects,
+and zone-specific regressions. This is the anchor that non-linear
+models (Phase 2C) are compared against — a non-linear model only earns
+its complexity if it beats this baseline out-of-sample.
+
+====================================================================
+INPUT
+====================================================================
+
+phase2_output/weather_yield_dataset.csv          (from Phase 2A)
+phase2_output/predictor_screening_report.csv      (from Phase 2A)
+
+Predictor list is sourced from the screening report (retain +
+retain_nonlinear_candidate flags), not hardcoded — this keeps 2A and
+2B from silently drifting apart.
+
+Dependent variable: detrended_yield (primary)
+Secondary: yield_anomaly, standardized_yield_anomaly (carried for
+           robustness checks, not the primary fitting target)
+
+====================================================================
+PHASE 1 — LOAD & VALIDATE
+====================================================================
+
+1. Load dataset, filter to in-scope crops (Wheat only, per project scope).
+2. Confirm all screened predictors are numeric and present.
+3. Report missing-value counts (rows with NaN in predictor or
+   dependent variable are dropped per-model at fit time, not globally).
+
+====================================================================
+PHASE 2 — EXPLORATORY SUMMARY
+====================================================================
+
+- Summary statistics (mean/std/min/max/quartiles) per predictor, by crop.
+- Full correlation matrix per crop (redundant check against Phase 2A,
+  confirms no drift between the two phases).
+
+Output: summary_statistics.csv, correlation_matrix.csv
+
+====================================================================
+PHASE 3 — MULTICOLLINEARITY (VIF)
+====================================================================
+
+- Variance Inflation Factor per predictor, per crop.
+- Threshold: VIF > 5 flagged.
+- Flagged predictors are NOT auto-dropped — flagged for manual review,
+  since seasonal_tmax/tmin/tmean are expected to correlate strongly by
+  construction and dropping one blindly could remove real signal.
+
+Output: vif_report.csv
+
+====================================================================
+PHASE 4 — MODEL SPECIFICATIONS
+====================================================================
+
+Four specifications fit per crop:
+
+1. Pooled OLS               — all districts, all years, no fixed effects
+2. Zone Fixed Effects        — dummy-coded zone_name
+3. District Fixed Effects    — dummy-coded district
+4. Zone-Specific Regressions — separate OLS per zone (min 10 obs to fit)
+
+All models use HC3 robust standard errors (heteroskedasticity-consistent,
+given seasonal weather aggregates are unlikely to have constant-variance
+residuals across districts of very different rainfall regimes).
+
+====================================================================
+PHASE 5 — ESTIMATION
+====================================================================
+
+Standardize predictors before fitting (z-score) so coefficients are
+comparable in magnitude across variables with different units (mm vs
+°C vs HDD vs days).
+
+Fit all four specifications; store coefficients, standard errors,
+t-stats, p-values, confidence intervals per predictor.
+
+Output: regression_coefficients.csv, regression_results.csv
+
+====================================================================
+PHASE 6 — DIAGNOSTICS
+====================================================================
+
+Per model:
+  - R², Adjusted R²
+  - RMSE
+  - AIC, BIC
+  - F-statistic and p-value
+  - Breusch-Pagan test (heteroskedasticity)
+  - Durbin-Watson statistic (serial correlation — relevant since panel
+    data across years within a district can carry autocorrelated
+    residuals)
+
+Output: model_diagnostics.json
+
+====================================================================
+PHASE 7 — OUT-OF-SAMPLE VALIDATION (LEAVE-ONE-YEAR-OUT)
+====================================================================
+
+For each crop-zone: refit the model holding out each crop_year in turn,
+predict the held-out year, compute RMSE across all held-out predictions.
+
+This LOYO-CV RMSE is the number Phase 2C's tree-based models must be
+compared against — not in-sample R², which tree models will trivially
+win on by overfitting.
+
+Output: loyo_cv_results.csv
+Columns: crop, zone_name, model_type, loyo_rmse, loyo_mae, n_folds
+
+====================================================================
+PHASE 8 — MODEL SELECTION (WITHIN LINEAR FAMILY)
+====================================================================
+
+Select the preferred linear specification per crop using LOYO-CV RMSE
+as primary criterion (not in-sample AdjR² — in-sample metrics favor
+District FE by construction due to the large number of dummy
+parameters, which is exactly the overfitting LOYO-CV is meant to catch).
+
+Output: model_comparison.csv (adds loyo_rmse column to guard against
+        selecting an overfit model)
+
+====================================================================
+FINAL OUTPUTS
+====================================================================
+
+phase2_output/
+  summary_statistics.csv
+  correlation_matrix.csv
+  vif_report.csv
+  regression_coefficients.csv
+  regression_results.csv
+  model_diagnostics.json
+  loyo_cv_results.csv
+  model_comparison.csv
+
+This is the baseline Phase 2C must beat, and Phase 2E's fallback when a
+tree-based model's index cannot be cleanly translated into a strike-
+setting coefficient.

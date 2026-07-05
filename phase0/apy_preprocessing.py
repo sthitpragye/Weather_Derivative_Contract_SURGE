@@ -40,7 +40,7 @@ INPUT DIRECTORY STRUCTURE:
     <metric_col>, majorcrops, Source
 
 OUTPUT:
-  phase0_output/district_apy_panel.csv
+  phase0/output/district_apy_panel.csv
     One row per (district, year).
     Columns: district, year, area, production, yield,
              season_used, years_with_all_three
@@ -383,13 +383,19 @@ def aggregate_and_validate(df: pd.DataFrame) -> pd.DataFrame:
 def save_panel(df: pd.DataFrame, crop_label: str):
     out_path = os.path.join(OUT_DIR, "district_apy_panel.csv")
 
-    col_order = ["district", "year", "area", "production", "yield", "season_used"]
+    df = df.copy()
+    df["crop"]   = crop_label          # e.g. "Wheat" — from CONFIG.CROP
+    df["season"] = df["season_used"]   # "Rabi" (or "Total" where fallback was used)
+
+    col_order = ["district", "crop", "season", "year",
+                 "area", "production", "yield", "season_used"]
     col_order = [c for c in col_order if c in df.columns]
     df = df[col_order].sort_values(["district", "year"]).reset_index(drop=True)
 
     df.to_csv(out_path, index=False)
     print(f"\n  Saved → {out_path}")
     print(f"  Shape: {df.shape[0]:,} rows × {df.shape[1]} columns")
+    print(f"  Columns: {list(df.columns)}")
     return out_path
 
 
@@ -405,7 +411,7 @@ def main():
     print(sep)
 
     # Load weather district list for cross-check (optional — proceeds if absent)
-    weather_path = os.path.join(BASE_DIR, "phase0_output", "district_weather_features.csv")
+    weather_path = os.path.join(BASE_DIR, "phase0", "output", "district_weather_features.csv")
     if os.path.exists(weather_path):
         weather_districts = set(
             pd.read_csv(weather_path)["district"].str.strip().unique()

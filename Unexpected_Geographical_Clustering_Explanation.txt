@@ -1,0 +1,111 @@
+Explanation of Unexpected Cluster Assignments: Gautam Buddha Nagar and Ambedkar Nagar
+
+Background
+
+The clustering framework was developed to identify districts with
+similar long-term agricultural risk profiles for weather-derivative
+design. Unlike geographical regionalization, the clustering algorithm
+does not consider spatial adjacency. Instead, each district is
+represented by a high-dimensional feature vector comprising engineered
+variables derived from:
+
+-   Long-term temperature characteristics
+-   Rainfall characteristics
+-   Drought and moisture indices (SPI, HDD)
+-   Agricultural productivity (yield/APY)
+-   Mandi price behaviour and market dynamics
+
+After feature selection, standardization and PCA, Ward’s hierarchical
+clustering groups districts based on overall multivariate similarity
+rather than physical location.
+
+Therefore, geographically neighbouring districts are not expected to
+belong to the same cluster if their combined climatic, agricultural and
+market characteristics differ.
+
+------------------------------------------------------------------------
+
+Gautam Buddha Nagar
+
+Gautam Buddha Nagar appears geographically isolated from the
+neighbouring western Uttar Pradesh districts because its feature profile
+differs sufficiently in the multidimensional clustering space.
+
+Importantly, the neighbour yield analysis shows that this separation
+cannot be attributed to agricultural productivity alone. Gautam Buddha
+Nagar is not consistently superior to all neighbouring districts. While
+it records higher average yields than Mathura and marginally exceeds
+Aligarh, it remains below Ghaziabad and Bulandshahr for most of the
+study period. This indicates that wheat yield follows the regional
+productivity gradient rather than exhibiting anomalous behaviour.
+
+Consequently, the district’s cluster assignment is likely driven by the
+combined effect of multiple variables rather than any single feature.
+Differences in long-term temperature regimes, rainfall distribution,
+rainfall variability, drought indices, heat accumulation, market price
+dynamics, seasonal variability and agricultural productivity
+collectively determine similarity in the clustering algorithm.
+
+In the PCA feature space, these combined characteristics place Gautam
+Buddha Nagar closer to districts outside its immediate geographical
+neighbourhood than to adjacent districts. Its unexpected geographical
+position should therefore be interpreted as evidence of multidimensional
+similarity rather than as a clustering error.
+
+------------------------------------------------------------------------
+
+Ambedkar Nagar
+
+Ambedkar Nagar represents a different type of geographical exception.
+
+Unlike Gautam Buddha Nagar, neighbour analysis indicates that Ambedkar
+Nagar consistently achieves higher wheat yields than its surrounding
+districts over much of the study period. This persistent productivity
+advantage suggests that the district possesses structural agricultural
+characteristics distinct from neighbouring regions.
+
+However, yield alone is still insufficient to explain the final cluster
+assignment. The clustering algorithm simultaneously incorporates
+weather, rainfall, drought indices and market behaviour. The observed
+separation therefore reflects a district whose favourable agricultural
+productivity is accompanied by climatic and market characteristics that
+collectively resemble districts located elsewhere.
+
+Thus, Ambedkar Nagar can be regarded as a genuine multivariate outlier
+whose higher agricultural productivity is supported by an overall
+feature profile that differs from its immediate neighbours.
+
+------------------------------------------------------------------------
+
+Interpretation of the Geographical Exceptions
+
+The presence of Gautam Buddha Nagar and Ambedkar Nagar outside their
+expected geographical clusters should not be interpreted as a weakness
+of the clustering methodology. Rather, it demonstrates the objective of
+the analysis.
+
+Geographical proximity does not necessarily imply similarity in climatic
+conditions, agricultural productivity or market behaviour. The
+clustering algorithm identifies districts that share comparable
+long-term statistical characteristics across all engineered variables
+instead of grouping districts solely because they share administrative
+boundaries.
+
+The two districts illustrate different mechanisms leading to
+geographical exceptions:
+
+-   Gautam Buddha Nagar: not a yield outlier; its separation is
+    primarily explained by the combined influence of weather, rainfall,
+    price and other engineered variables in the multivariate feature
+    space.
+-   Ambedkar Nagar: a productivity outlier relative to neighbouring
+    districts whose distinctive yield behaviour, together with its
+    climatic and market characteristics, results in a different cluster
+    assignment.
+
+These exceptions reinforce that the resulting clusters represent
+agro-climatic and market similarity groups rather than geographical
+regions. Such grouping is more appropriate for downstream applications
+including weather-risk assessment, weather-index design and agricultural
+derivative pricing, where similarity in long-term environmental and
+economic behaviour is more important than physical proximity.

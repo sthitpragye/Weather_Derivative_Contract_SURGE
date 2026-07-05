@@ -1,0 +1,203 @@
+PHASE 2E — MODEL RECONCILIATION & INDEX SELECTION
+
+OBJECTIVE
+
+Consolidate the linear baseline (2B), tree-based non-linear evidence
+(2C), and tail-risk profile (2D) into one final weather index per
+crop-zone, with a documented rationale and a usable sensitivity
+coefficient. This is the last step of the yield-weather relationship
+work; its output is the sole interface to Phase 3 (contract design),
+which is a separate, later phase and is not addressed here.
+
+====================================================================
+INPUT
+====================================================================
+
+phase2_output/loyo_cv_results.csv                    (2B)
+phase2_output/regression_coefficients.csv             (2B)
+phase2_output/rf_gbm_variable_importance.csv           (2C)
+phase2_output/rf_gbm_partial_dependence.csv            (2C)
+phase2_output/nonlinear_vs_linear_cv_comparison.csv    (2C)
+phase2_output/evt_tail_risk_summary.csv                (2D)
+
+====================================================================
+PHASE 1 — CANDIDATE SHORTLIST PER ZONE
+====================================================================
+
+For each crop-zone, shortlist candidate indices as the union of:
+  - Top predictor by Phase 2B linear model (significant at p < 0.05)
+  - Top predictor by Phase 2C permutation importance
+  - Any predictor flagged "retain_nonlinear_candidate" in Phase 2A
+    that also has a usable EVT tail profile in Phase 2D
+
+If the linear and tree top picks agree, that predictor becomes the
+default candidate. If they disagree, both proceed to Phase 2.
+
+Output: index_candidate_shortlist.csv
+Columns: crop, zone_name, predictor, source (linear/tree/screening),
+         rank
+
+====================================================================
+PHASE 2 — FUNCTIONAL FORM DECISION
+====================================================================
+
+For each shortlisted candidate, inspect the Phase 2C partial dependence
+curve (where available) and classify:
+
+  - "linear"       — partial dependence is approximately monotonic and
+                      straight-line over the observed range
+  - "threshold"     — partial dependence is flat, then breaks sharply
+                      at some value
+  - "nonmonotonic"  — partial dependence rises then falls (or vice
+                      versa) within the observed range
+
+This classification determines how the index is used downstream:
+
+  - "linear"      -> use the Phase 2B OLS/zone-specific coefficient
+                      directly as sensitivity_coefficient
+  - "threshold"    -> re-fit a simple two-piece (segmented) linear
+                      model around the identified break point; use its
+                      slope beyond the threshold as
+                      sensitivity_coefficient, and record the threshold
+                      value as a candidate strike anchor
+  - "nonmonotonic" -> flag explicitly; do NOT force a single linear
+                      coefficient. Record both the partial-dependence
+                      shape and the EVT tail severity so Phase 3 can
+                      make an informed strike decision rather than
+                      inheriting a misleading single number
+
+Output: functional_form_classification.csv
+Columns: crop, zone_name, predictor, functional_form, notes
+
+====================================================================
+PHASE 3 — MODEL SELECTION (CV-GATED)
+====================================================================
+
+Apply the materiality rule already established in Phase 2C: prefer the
+tree-implied index/shape only if nonlinear_vs_linear_cv_comparison.csv
+shows a LOYO-CV RMSE improvement of at least 5% over the linear
+baseline for that crop-zone. Otherwise default to the linear model's
+top predictor and coefficient, even if tree importance ranked a
+different predictor first — a marginal CV improvement is not treated
+as sufficient reason to abandon interpretability.
+
+Output: model_selection_decision.csv
+Columns: crop, zone_name, selected_predictor, model_type_used
+         (linear/segmented/tree_informed), tree_preferred (bool),
+         cv_improvement_pct
+
+====================================================================
+PHASE 4 — SENSITIVITY COEFFICIENT ASSIGNMENT
+====================================================================
+
+For each crop-zone's final selected predictor, assign:
+
+  - sensitivity_coefficient  (from Phase 2B OLS/zone-specific model, or
+                               the segmented-regression slope for
+                               "threshold" cases)
+  - standard_error
+  - p_value
+  - direction  ("low_index_damaging" if coefficient sign is negative,
+                "high_index_damaging" if positive — read directly from
+                the fitted sign, never manually overridden)
+  - adjusted_r2  (of the model the coefficient was drawn from)
+
+"nonmonotonic" cases get sensitivity_coefficient = NaN with an explicit
+note, rather than a coefficient that would misrepresent the true
+relationship — Phase 3 must handle these as a special case, not
+silently receive a number that doesn't describe reality.
+
+====================================================================
+PHASE 5 — TAIL RISK ATTACHMENT
+====================================================================
+
+Attach the relevant Phase 2D tail-risk fields to each selected index:
+  - severity_at_1in10, severity_at_1in20 (return levels)
+  - tail_shape (xi)
+  - arch_lm_flag (heteroskedasticity caveat, if any)
+
+These are carried forward as reference fields, not consumed by this
+phase — they exist so Phase 3's strike-setting can weigh a
+regression-based strike against a return-period-based severity level.
+
+====================================================================
+PHASE 6 — RATIONALE DOCUMENTATION
+====================================================================
+
+For each crop-zone, write a plain-language rationale string explaining
+why this index/model was selected, referencing:
+  - correlation screening result (Phase 2A)
+  - linear model significance (Phase 2B)
+  - tree importance rank + CV improvement, if relevant (Phase 2C),
+    including whether that model was grid_searched or fixed_fallback
+    (from rf_gbm_model_diagnostics.json's hyperparam_tuning field) —
+    a CV-improvement claim from a fixed-fallback model is stated as
+    such, not presented with the same weight as a properly tuned one
+  - functional form classification (Phase 2, this document)
+  - tail severity context (Phase 2D), including thin_sample_flag
+
+zone_n_obs and zone_n_districts (sourced from Phase 2A's
+predictor_screening_report.csv, the same columns Phase 2C and 2D
+already key off) are pulled directly into the rationale text itself,
+not just carried as separate numeric columns — so a rationale reads,
+for example, "selected on 107 district-year observations across 6
+districts (Zone_1); tree model used fixed_fallback hyperparameters due
+to sample size; EVT return levels carry thin_sample_flag = True" rather
+than a sentence that would read identically regardless of whether the
+underlying zone had 6 districts or 36. This is a readability/audit
+requirement, not a modeling change — Zone_1/Zone_2 and Zone_3/Zone_4
+go through the identical pipeline logic; only the rationale text and
+the upstream flags differ.
+
+Output: index_selection_rationale.csv
+Columns: crop, zone_name, selected_predictor, zone_n_districts,
+         zone_n_obs, thin_sample_flag, hyperparam_tuning, rationale
+         (free text)
+
+====================================================================
+PHASE 7 — FINAL VALIDATION
+====================================================================
+
+- Every crop-zone that had a candidate in Phase 1 has a final decision
+  (no silent drops).
+- Every "linear" and "threshold" case has a non-null sensitivity_coefficient.
+- Every direction value is one of {low_index_damaging, high_index_damaging}
+  or explicitly null for nonmonotonic cases.
+- Cross-check: no crop-zone has duplicate entries in the final output.
+
+====================================================================
+FINAL OUTPUT
+====================================================================
+
+phase2_output/selected_weather_indices.csv
+
+Columns (schema kept identical to the project's existing contract-
+design interface, so Phase 3 requires no changes to consume it):
+
+  crop, zone_name, season, selected_index, direction,
+  observation_window, sensitivity_coefficient, standard_error, p_value,
+  model_type, adjusted_r2, functional_form, severity_at_1in10,
+  severity_at_1in20, tail_shape, arch_lm_flag, zone_n_districts,
+  zone_n_obs, thin_sample_flag, hyperparam_tuning
+
+The last four columns are carried through unchanged from Phase 2A/2C/2D
+specifically so Phase 3 (contract design, a separate later phase) can
+apply its own judgment about tick size, max payout, or strike
+conservatism for thin zones without re-deriving sample size from
+scratch or re-reading upstream files this phase already consolidated.
+
+Also written:
+  phase2_output/index_candidate_shortlist.csv
+  phase2_output/functional_form_classification.csv
+  phase2_output/model_selection_decision.csv
+  phase2_output/index_selection_rationale.csv
+  phase2_output/yield_weather_modeling_metadata.json
+
+====================================================================
+END OF YIELD-WEATHER RELATIONSHIP WORK (PHASE 2)
+====================================================================
+
+Contract design, pricing, and backtesting are a separate, later phase
+(Phase 3) that consumes selected_weather_indices.csv as its sole input
+from this body of work. Nothing in Phase 3 is addressed by this
+document.

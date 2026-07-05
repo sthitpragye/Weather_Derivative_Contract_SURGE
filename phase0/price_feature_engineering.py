@@ -16,10 +16,10 @@ engineered features per district.
   Phase 8 - Data quality features (the one arrivals-related item,
             "Fraction of Zero-Arrival Months", is omitted for the same
             reason as Phase 6)
-  Phase 9 - Final output -> phase0_output/district_price_features.csv
+  Phase 9 - Final output -> phase0/output/district_price_features.csv
 
 Input:
-  phase0_output/district_monthly_prices.csv
+  phase0/output/district_monthly_prices.csv
     columns: district, year, month, mean_modal_price, mean_min_price,
              mean_max_price, mean_price_spread, reporting_days, is_imputed
 

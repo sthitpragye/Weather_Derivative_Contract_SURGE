@@ -1,0 +1,184 @@
+PHASE 2D — EXTREME VALUE & TAIL RISK ANALYSIS
+
+OBJECTIVE
+
+Characterize the tail behavior of the weather indices most strongly
+linked to yield (from Phase 2A/2B/2C), i.e. how severe and how frequent
+extreme droughts, deficits, or excesses are historically. This
+directly informs strike-setting and stress-testing in the later
+contract phases, which are fundamentally about tail events, not
+average-case behavior.
+
+WHY NOT GARCH
+
+GARCH-family models were considered for this project but are not well
+suited to this dataset and were dropped in favor of extreme value
+methods:
+
+  - GARCH requires enough observations for its variance-recursion
+    parameters (omega, alpha, beta) to converge reliably. This project
+    has ~20 annual seasonal-weather observations per district, or at
+    most a few hundred when pooled across ~71 districts within a zone
+    — thin even pooled, and annual frequency removes most of the
+    within-year variation GARCH is designed to exploit.
+  - GARCH characterizes volatility CLUSTERING (does a high-variance
+    period tend to persist into the next period) — a property that
+    matters for financial return series sampled daily/weekly. There is
+    no strong a priori reason to expect seasonal rainfall or SPI
+    volatility to cluster year-over-year in the way asset returns do,
+    and testing for it on 20 annual points would not be conclusive
+    either way.
+  - What a weather derivative contract actually needs is not "does
+    variance cluster" but "how severe is a 1-in-10-year or 1-in-20-year
+    drought, and does the contract's strike sit in a sensible place
+    relative to that." Extreme Value Theory (EVT) answers this
+    directly; GARCH does not.
+
+A lightweight ARCH-LM diagnostic is retained in this phase (Phase 1) as
+a documented check — if it does turn up meaningful evidence of
+time-varying variance, that is reported as a caveat, not built into a
+full GARCH fit.
+
+====================================================================
+INPUT
+====================================================================
+
+phase2_output/weather_yield_dataset.csv
+phase2_output/predictor_screening_report.csv
+phase2_output/nonlinear_vs_linear_cv_comparison.csv (Phase 2C — which
+  indices are the modeling candidates worth tail-profiling)
+
+====================================================================
+PHASE 1 — HETEROSKEDASTICITY DIAGNOSTIC (ARCH-LM)
+====================================================================
+
+For each candidate weather index, per zone (pooled across districts
+within the zone to get a usable sample size):
+  - Fit a simple AR(1) on the annual zone-mean index series
+  - Run the ARCH-LM test on the residuals
+  - Report the test statistic and p-value
+
+This is diagnostic only. A significant result is noted as a limitation
+for Phase 4 pricing (index volatility may not be fully IID across
+years) rather than triggering a full GARCH fit, given the sample-size
+concerns above.
+
+Output: arch_lm_test_results.csv
+Columns: zone_name, predictor, arch_lm_stat, arch_lm_pvalue,
+         n_obs, flag (significant / not_significant)
+
+====================================================================
+PHASE 2 — DISTRIBUTION FITTING FOR EXTREMES
+====================================================================
+
+For each candidate index, per zone:
+
+2.1  Block Maxima / Minima approach (annual)
+  - Extract the annual value already at seasonal resolution (one
+    observation per year — this IS the block maximum/minimum
+    equivalent at this data frequency)
+  - Fit a Generalized Extreme Value (GEV) distribution to the
+    direction-relevant tail:
+      - low_index_damaging predictors (e.g. rainfall, SPI): fit GEV to
+        the negated series to model the LEFT tail (drought severity)
+      - high_index_damaging predictors (e.g. tmax, HDD): fit GEV
+        directly to model the RIGHT tail (heat/excess severity)
+  - Store fitted shape (xi), location (mu), scale (sigma) parameters
+
+2.2  Peaks-Over-Threshold (POT) as a robustness cross-check
+  - Where enough sub-annual (monthly) observations exist for the
+    relevant index (rainfall, SPI), apply POT: set a threshold at the
+    10th/90th percentile as appropriate to direction, fit a
+    Generalized Pareto Distribution (GPD) to exceedances
+  - Compare GEV vs GPD-implied return levels; large disagreement is
+    flagged for manual review rather than silently averaged
+
+Output: evt_distribution_parameters.csv
+Columns: zone_name, predictor, direction, method (gev/gpd), xi, mu/threshold,
+         sigma, n_obs, aic
+
+====================================================================
+PHASE 3 — RETURN LEVEL / RETURN PERIOD ESTIMATION
+====================================================================
+
+For each fitted distribution, compute return levels at standard return
+periods relevant to insurance contract design:
+
+  - 1-in-5-year event
+  - 1-in-10-year event
+  - 1-in-20-year event
+  - 1-in-50-year event (extrapolated — flagged as extrapolation beyond
+    the ~20-year observed record, interpreted with appropriate caution)
+
+Output: evt_return_levels.csv
+Columns: zone_name, predictor, direction, return_period_years,
+         return_level, ci_lower, ci_upper (via profile likelihood or
+         bootstrap)
+
+====================================================================
+PHASE 4 — HISTORICAL VS THEORETICAL TAIL COMPARISON
+====================================================================
+
+Cross-check: what is the empirical frequency of the historical record
+actually exceeding each fitted return level? This validates whether the
+GEV/GPD fit is a reasonable description of the observed data or an
+artifact of small-sample fitting.
+
+  - Empirical exceedance count vs. theoretical expected count per
+    return period
+  - Kolmogorov-Smirnov goodness-of-fit test on the fitted distribution
+
+Output: evt_goodness_of_fit.csv
+Columns: zone_name, predictor, return_period_years, empirical_exceedances,
+         theoretical_expected, ks_statistic, ks_pvalue
+
+====================================================================
+PHASE 5 — TAIL RISK SUMMARY PER ZONE-INDEX
+====================================================================
+
+Consolidate into a single tail-risk profile per candidate zone-index,
+intended as direct input to Phase 3 (contract design, strike-setting)
+and later stress-testing:
+
+  - severity_at_1in10  (return level)
+  - severity_at_1in20
+  - tail_shape (xi sign/magnitude — heavy-tailed vs bounded vs
+    light-tailed, since this affects how aggressively a strike near
+    the tail should be set)
+  - arch_lm_flag carried through as a caveat column
+  - thin_sample_flag (bool) — True if zone_n_districts < 10 OR the
+    zone's effective annual series length is < 20 years. This is
+    computed from the same zone_n_obs / zone_n_districts columns
+    Phase 2A already attaches to predictor_screening_report.csv, so
+    it is consistent with the threshold Phase 2C uses for its
+    fixed-fallback hyperparameter rule — a zone flagged there is
+    flagged here too, rather than each phase drawing its own line.
+    Wide bootstrap/profile-likelihood confidence intervals on
+    severity_at_1in10/1in20 are a natural consequence of small n and
+    are reported as-is (not narrowed or hidden) — this flag exists so
+    a Zone_1 or Zone_2 return level cannot be read with the same
+    implied confidence as a Zone_3/Zone_4 one without a human
+    consciously overriding that caveat downstream.
+
+Under the current zone composition (6 / 6 / 26 / 36 districts,
+post-Gautam-Buddha-Nagar-exclusion), Zone_1 and Zone_2 are expected to
+carry thin_sample_flag = True by the district-count criterion alone,
+independent of how many years of weather record each contributes.
+
+Output: evt_tail_risk_summary.csv
+
+====================================================================
+FINAL OUTPUTS
+====================================================================
+
+phase2_output/
+  arch_lm_test_results.csv
+  evt_distribution_parameters.csv
+  evt_return_levels.csv
+  evt_goodness_of_fit.csv
+  evt_tail_risk_summary.csv
+
+Feeds Phase 2E (index reconciliation) and, downstream, Phase 3 strike
+selection and Phase 5-equivalent stress testing — replacing the
+percentile-only stress test logic previously used with return-period-
+grounded severity estimates.

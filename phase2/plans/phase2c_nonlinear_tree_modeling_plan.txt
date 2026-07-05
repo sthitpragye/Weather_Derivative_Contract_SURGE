@@ -1,0 +1,183 @@
+PHASE 2C — NONLINEAR TREE-BASED MODELING (RF / GBM)
+
+OBJECTIVE
+
+Test whether the yield-weather relationship is meaningfully non-linear,
+identify which weather variables actually drive yield when interactions
+and threshold effects are allowed to emerge freely, and produce
+functional-form evidence (partial dependence) that Phase 2E can use to
+decide how a selected index should be treated in strike-setting.
+
+This phase does NOT produce the final index-selection coefficient —
+tree models don't yield a single interpretable sensitivity coefficient.
+Its output is importance ranking + functional-form evidence, reconciled
+against the Phase 2B linear baseline in Phase 2E.
+
+====================================================================
+INPUT
+====================================================================
+
+phase2_output/weather_yield_dataset.csv
+phase2_output/predictor_screening_report.csv
+phase2_output/loyo_cv_results.csv          (Phase 2B baseline to beat)
+
+Same predictor set and dependent variable (detrended_yield) as Phase 2B,
+so comparisons are apples-to-apples.
+
+====================================================================
+PHASE 1 — LOAD & VALIDATE
+====================================================================
+
+Same validation as Phase 2B Phase 1. Additionally:
+  - Confirm minimum sample size per zone for tree fitting (trees need
+    more data than OLS to avoid trivial overfitting; flag any zone
+    with < 30 district-year observations, via the zone_n_obs column
+    already computed in Phase 2A, as "insufficient for tree-based
+    fitting" and fall back to pooled-across-zones fitting with
+    zone_name as a categorical feature for that zone only).
+
+  - SECOND, SOFTER THRESHOLD (thin-but-fittable zones): if
+    30 <= zone_n_obs < 150, the zone still gets a genuine RF/GBM fit
+    (per the rule above), but Phase 3's hyperparameter grid search is
+    skipped for it. Rationale: LOYO-CV on a raw pool of ~100-150
+    observations holds out roughly 1/19th per fold, leaving ~95-140
+    training rows per fold — a grid search under that few points is
+    liable to select hyperparameters that fit fold-to-fold noise
+    rather than real structure, producing an illusion of tuning rigor.
+    Instead, use a fixed shallow configuration:
+        max_depth = 3
+        n_estimators = 100
+        (GBM) learning_rate = 0.1
+    This threshold currently applies to Zone_1 and Zone_2 (6 districts
+    each, roughly 100-130 district-year observations depending on
+    exact season-completeness drops from Phase 2A Phase 3) under the
+    project's current post-Gautam-Buddha-Nagar-exclusion zone
+    composition (6 / 6 / 26 / 36 districts) — both clear the raw
+    30-observation cutoff but not the 150-observation tuning
+    threshold. Exact zone_n_obs values are read from Phase 2A's
+    predictor_screening_report.csv at runtime, not hardcoded here.
+
+====================================================================
+PHASE 2 — MODEL SPECIFICATIONS
+====================================================================
+
+Two model families, fit per crop and per zone (where sample size
+allows) plus one pooled-with-zone-feature model as a fallback:
+
+1. Random Forest Regressor
+   - n_estimators, max_depth tuned via grid search on LOYO-CV RMSE
+   - out-of-bag (OOB) error tracked as a secondary internal check
+
+2. Gradient Boosting (GBM)
+   - n_estimators, learning_rate, max_depth tuned via grid search on
+     LOYO-CV RMSE
+   - early stopping using OOB or held-out-year validation
+
+Both trained on the same standardized predictors as Phase 2B for
+consistency, though tree models don't strictly require standardization
+— kept for direct comparability of any linear-model hybrid diagnostics.
+
+====================================================================
+PHASE 3 — HYPERPARAMETER SELECTION VIA LOYO-CV
+====================================================================
+
+Leave-one-year-out cross-validation (same scheme as Phase 2B Phase 7)
+used both to select hyperparameters and to produce the final comparable
+RMSE. This is the single most important methodological guard in this
+phase: tree models will show excellent in-sample R² almost regardless
+of true signal, so no in-sample metric is reported as if it were
+informative on its own.
+
+Output: rf_gbm_hyperparameter_search.csv
+Columns: crop, zone_name, model_type, param_set, loyo_rmse, loyo_mae
+
+====================================================================
+PHASE 4 — FINAL MODEL FITTING
+====================================================================
+
+Refit RF and GBM with selected hyperparameters on full data per
+crop-zone.
+
+Output: rf_gbm_model_diagnostics.json
+Contains: n_obs, n_features, oob_score (RF), loyo_rmse, loyo_mae,
+          n_estimators, max_depth, learning_rate (GBM),
+          hyperparam_tuning ("grid_searched" or "fixed_fallback" —
+          set per the Phase 1 threshold logic above, so Phase 2E can
+          see, without recomputing anything, whether a given zone's
+          model came from genuine tuning or a conservative fixed
+          config, and weight its CV-improvement claim accordingly)
+
+====================================================================
+PHASE 5 — VARIABLE IMPORTANCE
+====================================================================
+
+For each crop-zone, both model types:
+  - Mean Decrease in Impurity (RF native importance)
+  - Permutation importance (both RF and GBM — more reliable than
+    impurity-based importance when predictors have correlated scales,
+    which seasonal_tmax/tmin/tmean do)
+
+Rank predictors by permutation importance (primary) with impurity-based
+importance reported alongside for comparison, not as tiebreak logic —
+if the two disagree substantially for a predictor, that disagreement
+itself is flagged rather than arbitrated by a rule.
+
+Output: rf_gbm_variable_importance.csv
+Columns: crop, zone_name, predictor, model_type, permutation_importance,
+         impurity_importance, importance_rank, agreement_flag
+
+====================================================================
+PHASE 6 — PARTIAL DEPENDENCE
+====================================================================
+
+For the top-ranked predictor per crop-zone (and any predictor flagged
+"retain_nonlinear_candidate" in Phase 2A screening): compute 1-D partial
+dependence over the observed range of that predictor.
+
+This is the key deliverable for Phase 2E: it shows whether the
+relationship is
+  - approximately linear (in which case Phase 2B's OLS coefficient can
+    be trusted directly)
+  - threshold/step-like (in which case a strike near the threshold,
+    not the historical percentile, may be more appropriate)
+  - genuinely non-monotonic (in which case neither a linear coefficient
+    nor a simple percentile strike captures it well, and this should
+    be flagged explicitly for Phase 3 contract design review)
+
+Output: rf_gbm_partial_dependence.csv
+Columns: crop, zone_name, predictor, model_type, predictor_value,
+         partial_dependence_value
+
+====================================================================
+PHASE 7 — LINEAR VS NON-LINEAR COMPARISON
+====================================================================
+
+Consolidate Phase 2B's loyo_cv_results.csv with this phase's LOYO-CV
+RMSE into one comparison table.
+
+Decision rule (documented, not automatic): a tree model is only
+preferred over the Phase 2B linear baseline for a given crop-zone if
+its LOYO-CV RMSE improvement exceeds a materiality threshold (default
+5%) — small improvements are more likely to reflect noise than genuine
+non-linearity given the sample sizes involved (roughly 15-20 years per
+district-zone group), and an interpretable linear index is preferable
+when the two are close.
+
+Output: nonlinear_vs_linear_cv_comparison.csv
+Columns: crop, zone_name, best_linear_model, linear_loyo_rmse,
+         best_tree_model, tree_loyo_rmse, pct_improvement,
+         tree_preferred (bool)
+
+====================================================================
+FINAL OUTPUTS
+====================================================================
+
+phase2_output/
+  rf_gbm_hyperparameter_search.csv
+  rf_gbm_model_diagnostics.json
+  rf_gbm_variable_importance.csv
+  rf_gbm_partial_dependence.csv
+  nonlinear_vs_linear_cv_comparison.csv
+
+Feeds Phase 2E, which reconciles this against Phase 2B and Phase 2D to
+produce the final selected_weather_indices.csv.

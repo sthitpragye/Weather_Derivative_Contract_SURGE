@@ -1,0 +1,186 @@
+PHASE 2A — DATA ASSEMBLY & CORRELATION SCREENING
+
+OBJECTIVE
+
+Assemble the district-year weather-yield modeling dataset and establish
+which weather variables carry genuine signal against yield before any
+regression or ML model is fit. This phase produces no predictive model —
+only the dataset and the evidence used to select predictors for Phases
+2B-2D.
+
+====================================================================
+PHASE 1 — LOAD & VALIDATE INPUTS
+====================================================================
+
+Inputs
+
+- phase2_output/district_yearly_yield_clean/detrended/anomalies.csv
+  (from Phase 2 Step 1 - yield preprocessing, already complete)
+- phase0_output/district_monthly_weather.csv
+- phase0_output/district_monthly_spi.csv
+- phase1_output/<variant>/data/district_cluster_assignments.csv
+
+Steps
+
+1. Load yield anomaly panel (detrended_yield, yield_anomaly,
+   standardized_yield_anomaly), one row per (district, crop_year).
+2. Load monthly weather (rainfall, tmax, tmin, tmean, HDD18, rainy_days,
+   heavy_rain_days) and monthly SPI1/SPI3.
+3. Load Phase 1 cluster assignments (cluster_id, zone_name).
+4. Validate district-name consistency across all three sources; hard-fail
+   on any unexplained mismatch (do not silently drop or impute — this
+   project's standing rule per prior audits).
+5. Validate every yield-panel crop_year has a corresponding weather
+   window available (Oct-Mar, crop_year straddles into crop_year+1).
+6. Exclude Gautam Buddha Nagar explicitly (pre-2018 data gap makes it an
+   unresolved clustering/data-quality anomaly per Phase 1 — excluded
+   from this analysis by name, not silently dropped by a downstream
+   NaN filter). Log the exclusion count.
+
+Resulting zone composition after exclusion: Zone_1 (6 districts),
+Zone_2 (6 districts), Zone_3 (26 districts), Zone_4 (36 districts).
+Zone_1 and Zone_2 are small by district count; their sample-size
+implications are carried explicitly through Phase 5's zone_n_obs
+column rather than handled ad hoc in later phases.
+
+====================================================================
+PHASE 2 — SEASONAL WEATHER AGGREGATION
+====================================================================
+
+Reuses the existing crop-year-aware seasonal aggregation logic (own
+season window, own completeness threshold — no global minimum-months
+constant that silently drops shorter seasons).
+
+Output per (district, crop, crop_year)
+
+seasonal_rainfall        (mm, cumulative sum)
+seasonal_tmax             (°C, seasonal mean)
+seasonal_tmin             (°C, seasonal mean)
+seasonal_tmean            (°C, seasonal mean)
+seasonal_hdd18            (HDD, cumulative sum)
+seasonal_spi1             (std units, seasonal mean)
+seasonal_spi3             (std units, seasonal mean)
+seasonal_rainy_days       (days, cumulative count)
+seasonal_heavy_rain_days  (days, cumulative count)
+
+====================================================================
+PHASE 3 — MERGE & ZONE ATTACHMENT
+====================================================================
+
+1. Merge seasonal weather onto yield anomaly panel on
+   (district, crop, crop_year).
+2. Attach cluster_id / zone_name from Phase 1.
+3. Drop rows with incomplete seasonal weather coverage (documented, not
+   imputed — consistent with the no-imputation policy already applied
+   to yield preprocessing).
+
+Output
+
+phase2_output/weather_yield_dataset.csv
+
+One row per (district, crop, crop_year).
+
+====================================================================
+PHASE 4 — CORRELATION SCREENING
+====================================================================
+
+Objective: identify which weather variables carry contemporaneous or
+lagged signal against yield, before committing to a predictor list.
+
+4.1  Contemporaneous Correlation (pooled, all districts/years)
+
+For each seasonal weather variable vs. yield_anomaly and
+standardized_yield_anomaly:
+  - Pearson r + p-value       (linear signal)
+  - Spearman rho + p-value    (monotonic, non-linear-tolerant signal)
+
+A variable with weak Pearson but strong Spearman is flagged as a
+candidate for non-linear treatment in Phase 2C rather than dropped.
+
+Output: phase2_output/correlation_pearson.csv
+        phase2_output/correlation_spearman.csv
+
+4.2  Lagged Correlation
+
+Weather effects on wheat are not guaranteed to be fully contemporaneous
+within the Oct-Mar window (e.g., early-season conditions affecting
+vernalization vs. late-season conditions affecting grain fill). Compute
+correlation of yield_anomaly against:
+  - Early-window aggregates (Oct-Dec only)
+  - Late-window aggregates (Jan-Mar only)
+  - Full-window aggregate (existing seasonal_* columns)
+
+Output: phase2_output/correlation_lagged.csv
+Columns: district_pool, predictor, window (early/late/full), pearson_r,
+         pearson_p, spearman_rho, spearman_p
+
+4.3  Zone-Wise Correlation
+
+Repeat 4.1 within each zone_name separately. A variable that is flat
+pooled across all 71 districts may be strong within a single climatic
+zone and irrelevant in another — pooling can mask zone-specific
+mechanisms.
+
+Output: phase2_output/correlation_by_zone.csv
+Columns: zone_name, predictor, pearson_r, pearson_p, spearman_rho,
+         spearman_p, n_obs
+
+====================================================================
+PHASE 5 — PREDICTOR SCREENING REPORT
+====================================================================
+
+Consolidate Phase 4 outputs into a single screening decision per
+(zone_name, predictor):
+
+  - signal_strength    = max(|pearson_r|, |spearman_rho|) across
+                          contemporaneous + lagged windows
+  - significant_at_05  = True if any window's p-value < 0.05
+  - recommended_window = the window (early/late/full) with strongest
+                          signal
+  - screening_flag     = "retain" / "retain_nonlinear_candidate" /
+                          "weak_signal"
+  - zone_n_districts   = count of districts in this zone
+  - zone_n_obs         = total district-year observations in this zone
+                          (zone_n_districts x years_available, net of
+                          any incomplete-season drops from Phase 3)
+
+zone_n_obs / zone_n_districts are attached here, once, as the single
+source of truth every downstream phase reads from — Phase 2C's tree
+fitting thresholds, Phase 2D's small-sample EVT flag, and Phase 2E's
+rationale documentation all reference these two columns rather than
+recomputing zone sample size independently. This also removes any risk
+of Phase 2C and Phase 2D disagreeing on how many observations a given
+zone actually has.
+
+No predictor is hard-deleted at this stage — screening is informational
+and feeds Phase 2B/2D predictor selection, since tree-based models in
+Phase 2C may still catch interaction effects that pooled correlation
+misses. "weak_signal" predictors are retained but flagged, not dropped.
+
+Output: phase2_output/predictor_screening_report.csv
+
+====================================================================
+PHASE 6 — VALIDATION
+====================================================================
+
+- Verify one row per (district, crop, crop_year) in weather_yield_dataset.csv
+- Verify no duplicate columns
+- Verify every district has a zone_name (no unmatched districts)
+- Verify correlation outputs cover every predictor × every zone
+- Report missing-value counts per weather column post-merge
+
+====================================================================
+FINAL OUTPUTS
+====================================================================
+
+phase2_output/
+  weather_yield_dataset.csv
+  correlation_pearson.csv
+  correlation_spearman.csv
+  correlation_lagged.csv
+  correlation_by_zone.csv
+  predictor_screening_report.csv
+  weather_yield_dataset_metadata.json
+
+These feed Phase 2B (linear/panel regression), Phase 2C (tree-based
+nonlinear modeling), and Phase 2D (extreme value / tail risk analysis).

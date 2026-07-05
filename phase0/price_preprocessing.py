@@ -7,7 +7,7 @@ Implements price_preprocessing_plan.txt end-to-end:
   Phase 2 - Monthly aggregation
   Phase 3 - Missing-month imputation (continuous monthly series)
   Phase 4 - Validation
-  Phase 5 - Final output -> phase0_output/district_monthly_prices.csv
+  Phase 5 - Final output -> phase0/output/district_monthly_prices.csv
 
 Expected input layout (Agmarknet-style exports). Two layouts are auto-detected:
 
@@ -380,7 +380,7 @@ def main():
     args = parser.parse_args()
 
     raw_root = os.path.join(args.base_dir, args.raw_dir)
-    out_dir = os.path.join(args.base_dir, "phase0_output")
+    out_dir = os.path.join(args.base_dir, "phase0", "output")
     out_file = os.path.join(out_dir, "district_monthly_prices.csv")
 
     if not os.path.isdir(raw_root):
