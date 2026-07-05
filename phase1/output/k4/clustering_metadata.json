@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-07-02T17:07:24",
+  "generated_at": "2026-07-05T19:55:12",
   "n_districts": 75,
   "n_features_before_selection": 201,
   "n_dropped_low_variance": 17,
@@ -140,7 +140,7 @@
     "trough_price_month"
   ],
   "n_pca_components": 23,
-  "variance_explained_pct": 90.15,
+  "variance_explained_pct": 90.19,
   "pca_variance_target_pct": 90.0,
   "linkage_method": "ward",
   "distance_metric": "euclidean",
@@ -150,17 +150,17 @@
   "k_silhouette": 2,
   "k_dendrogram": 2,
   "silhouette_scores": {
-    "2": 0.329863,
-    "3": 0.259398,
-    "4": 0.127471,
-    "5": 0.136747,
-    "6": 0.14743,
-    "7": 0.145173,
-    "8": 0.15457,
-    "9": 0.146655,
-    "10": 0.153045
+    "2": 0.33112,
+    "3": 0.255012,
+    "4": 0.12794,
+    "5": 0.137317,
+    "6": 0.122678,
+    "7": 0.136486,
+    "8": 0.144603,
+    "9": 0.156684,
+    "10": 0.155617
   },
-  "silhouette_final": 0.127471,
+  "silhouette_final": 0.12794,
   "config": {
     "VARIANCE_THRESHOLD": 0.01,
     "CORRELATION_THRESHOLD": 0.95,

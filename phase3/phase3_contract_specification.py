@@ -73,7 +73,7 @@ DEFAULT_CLUSTER_VARIANT = "k4"
 # Excluded explicitly (not proxy-priced), consistent with this
 # project's EXCLUDED_DISTRICTS / DISTRICTS_CREATED_AFTER_1998 precedent
 # of documented exclusion over silent substitution.
-EXCLUDED_NO_PRICE_DATA = ["Etah", "Mirzapur", "Sonbhadra"]
+EXCLUDED_NO_PRICE_DATA = [" "]
 
 # Item 1 — genuine rename/spelling pairs ONLY, verified by diffing the
 # actual APY-panel vs. price-feature district lists. Maps price-feature

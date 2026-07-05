@@ -284,7 +284,6 @@ def phase2_distribution_fitting(df: pd.DataFrame, candidates: list, corr_by_zone
                     district_gevs.append(d_gev)
 
             if district_gevs:
-                # aggregate: average the fitted parameters across districts in the zone
                 gev = {
                     "xi":    float(np.mean([g["xi"] for g in district_gevs])),
                     "mu":    float(np.mean([g["mu"] for g in district_gevs])),
@@ -292,6 +291,23 @@ def phase2_distribution_fitting(df: pd.DataFrame, candidates: list, corr_by_zone
                     "n_obs": int(np.sum([g["n_obs"] for g in district_gevs])),
                     "aic":   float(np.mean([g["aic"] for g in district_gevs if pd.notna(g["aic"])])),
                 }
+
+                # NEW: re-check the AGGREGATED zone-level fit against the zone's own
+                # historical range. The per-district guard in _fit_gev only checks
+                # each district individually before averaging — it can't catch a
+                # degenerate result produced by averaging xi/mu/sigma across
+                # heterogeneous districts.
+                zone_annual = (grp.groupby("crop_year")[pred].mean()
+                            .sort_index().dropna())
+                zone_series = -zone_annual.values if direction == "low_index_damaging" else zone_annual.values
+                obs_range = zone_series.max() - zone_series.min() if len(zone_series) else 0
+                implied_10yr = _gev_return_level(gev["xi"], gev["mu"], gev["sigma"], 10)
+                if obs_range > 0 and abs(implied_10yr - zone_series.mean()) > 20 * obs_range:
+                    print(f"    WARNING: {zone}/{pred} aggregated zone-level GEV is degenerate "
+                        f"(implied 10yr level far outside historical range) — flagging NaN "
+                        f"instead of emitting an extrapolated strike.")
+                    gev = {"xi": np.nan, "mu": np.nan, "sigma": np.nan,
+                        "n_obs": gev["n_obs"], "aic": np.nan}
             else:
                 gev = {"xi": np.nan, "mu": np.nan, "sigma": np.nan, "n_obs": 0, "aic": np.nan}
 
@@ -328,15 +344,8 @@ def phase2_distribution_fitting(df: pd.DataFrame, candidates: list, corr_by_zone
 # ═══════════════════════════════════════════════════════════════════════
 
 def _gev_return_level(xi: float, mu: float, sigma: float, return_period: int) -> float:
-    # xi here is scipy's genextreme shape parameter `c`, which equals -ξ
-    # relative to the classical Coles (2001) formula below - negate it
-    # before applying the formula, or the return level lands on the
-    # wrong side of the fitted tail.
-    coles_xi = -xi
     p = 1.0 / return_period
-    if abs(coles_xi) < 1e-6:
-        return mu - sigma * np.log(-np.log(1 - p))
-    return mu + (sigma / coles_xi) * (1 - (-np.log(1 - p)) ** (-coles_xi))
+    return float(stats.genextreme.ppf(1 - p, xi, loc=mu, scale=sigma))
 
 
 def _bootstrap_ci(annual: np.ndarray, direction: str, return_period: int,

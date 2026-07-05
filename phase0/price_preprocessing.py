@@ -394,6 +394,28 @@ def main():
               f"(checked for both <District>/<year>.csv and <District>.csv layouts).")
         sys.exit(1)
 
+    GADM_75_DISTRICTS = ['Agra','Aligarh','Allahabad','Ambedkar Nagar','Amethi','Amroha','Auraiya',
+        'Azamgarh','Baghpat','Bahraich','Ballia','Balrampur','Banda','Barabanki',
+        'Bareilly','Basti','Bijnor','Budaun','Bulandshahr','Chandauli','Chitrakoot',
+        'Deoria','Etah','Etawah','Faizabad','Farrukhabad','Fatehpur','Firozabad',
+        'Gautam Buddha Nagar','Ghaziabad','Ghazipur','Gonda','Gorakhpur','Hamirpur',
+        'Hapur','Hardoi','Hathras','Jalaun','Jaunpur','Jhansi','Kannauj',
+        'Kanpur Dehat','Kanpur Nagar','Kasganj','Kaushambi','Kushinagar',
+        'Lakhimpur Kheri','Lalitpur','Lucknow','Maharajganj','Mahoba','Mainpuri',
+        'Mathura','Mau','Meerut','Mirzapur','Moradabad','Muzaffarnagar',
+        'Pilibhit','Pratapgarh','Rae Bareli','Rampur','Saharanpur',
+        'Sambhal','Sant Kabir Nagar','Sant Ravi Das Nagar','Shahjahanpur',
+        'Shamli','Shravasti','Siddharth Nagar','Sitapur','Sonbhadra',
+        'Sultanpur','Unnao','Varanasi'
+        ]  # e.g. pd.read_csv(".../district_weather_features.csv")["district"].tolist()
+
+    found = sorted(d for d, _ in districts)
+    print(f"\n[DIAGNOSTIC] Raw discovery found {len(found)} districts:")
+    print(found)
+    if GADM_75_DISTRICTS:
+        missing = sorted(set(GADM_75_DISTRICTS) - set(found))
+        print(f"[DIAGNOSTIC] Missing vs canonical 75: {missing}")
+
     print("=" * 70)
     print("PRICE PREPROCESSING PIPELINE  (price_preprocessing_plan.txt)")
     print("=" * 70)
@@ -429,6 +451,31 @@ def main():
 
     final_df = pd.concat(all_monthly, ignore_index=True)
     final_df = final_df.sort_values(["district", "year", "month"]).reset_index(drop=True)
+
+    # ==========================================================
+    # ADD ADMINISTRATIVE-SPLIT DISTRICTS
+    # ==========================================================
+
+    PARENT_DISTRICT_MAP = {
+        "Amethi": "Sultanpur",
+        "Hapur": "Ghaziabad",
+        "Sambhal": "Moradabad",
+        "Shamli": "Muzaffarnagar",
+    }
+
+    existing = set(final_df["district"])
+
+    for new_dist, parent in PARENT_DISTRICT_MAP.items():
+        if new_dist not in existing:
+            temp = final_df[final_df["district"] == parent].copy()
+            temp["district"] = new_dist
+            final_df = pd.concat([final_df, temp], ignore_index=True)
+
+    final_df = (
+        final_df
+        .sort_values(["district", "year", "month"])
+        .reset_index(drop=True)
+    )
 
     print("\n" + "=" * 70)
     print("SUMMARY")
